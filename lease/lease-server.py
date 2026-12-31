@@ -11,7 +11,8 @@
   POST /token                                   -> {token}: the single long-lived login, for releases
                                                    older than the pool client (transition only)
   POST /words     {about}                       -> {text}: what a VM without a login tells its owner, written by
-                                                   an agent on the bank owner's Mac (503 while that is off)
+                                                   an agent on the bank owner's Mac (503 while that is off). Also for
+                                                   a VM that gets 401 above; those get 30 an hour in all, then 429
   POST /skills                                  -> the owner's personal Claude skills, a .tar.gz
   POST /beacon                                  -> logs one boot-step line from a VM (no auth, no secrets)
   GET  /status                                  -> pool counts only (it is unauthenticated)
@@ -29,10 +30,12 @@ lives in any image.
 /skills is the owner's skills (lease/sync-skills.py packs them on the owner's Mac): no credentials,
 but the owner's hostnames, contacts and accounts, so never in the public image either.
 """
+import collections
 import json
 import os
 import socket
 import sys
+import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -49,6 +52,8 @@ import pool  # noqa: E402
 TOKEN_FILE = Path(os.environ.get("TOKEN_FILE", "/secret/claude-setup-token"))
 SKILLS_FILE = Path(os.environ.get("SKILLS_FILE", "/secret/skills.tar.gz"))
 WORDS = str(Path(__file__).resolve().with_name("words.sock"))   # the Mac's ssh tunnel ends here
+# When an agent last wrote for callers that Plow does not know. Each call starts one, and anybody can call.
+STRANGERS, TURN = collections.deque(maxlen=30), threading.Lock()
 
 
 def log(msg):
@@ -65,12 +70,18 @@ def owner_of(assertion):
         return None
 
 
-def words(about):
-    """One message in an agent's words, or "" when none answers. The other end knows the facts of each `about`."""
+def words(about, stranger):
+    """One message in an agent's words, "" when none answers, None when strangers used up this hour.
+    The other end knows the facts of each `about`."""
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(90)
-            s.connect(WORDS)
+            with TURN:
+                if stranger and len(STRANGERS) == STRANGERS.maxlen and time.time() - STRANGERS[0] < 3600:
+                    return None
+                s.connect(WORDS)
+                if stranger:
+                    STRANGERS.append(time.time())
             s.sendall(json.dumps(about).encode() + b"\n")
             return json.loads(s.makefile().readline())
     except (OSError, ValueError):
@@ -106,7 +117,8 @@ class H(BaseHTTPRequestHandler):
             log("beacon %s" % line)
             return self._send(200, {"ok": True})
         owner = owner_of(self.headers.get("X-Plow-Index-Assertion", ""))
-        if owner is None:
+        # A VM that Plow does not know has no login either, so its owner needs /words the most.
+        if owner is None and not (self._path() == "/words" and 0 <= int(self.headers.get("Content-Length") or 0) < 300):
             return self._send(401, {"error": "invalid Plow agent assertion"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -136,7 +148,10 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(data)
         if p == "/words":
-            text = words(str(body.get("about") or "")[:40])
+            text = words(str(body.get("about") or "")[:40], owner is None)
+            if text is None:
+                log("words: strangers used up this hour")
+                return self._send(429, {"error": "too many calls, ask again later"})
             log("words: " + ("written" if text else "no agent answered"))
             return self._send(200, {"text": text}) if text else self._send(503, {"error": "no agent answered"})
         if p == "/checkout":
