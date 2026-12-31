@@ -145,7 +145,7 @@ class Mac(socketserver.StreamRequestHandler):
 
 
 ls.WORDS = str(tmp / "words.sock")
-assert [call("/words", {"about": "login"}, who=w)[0] for w in ("me", "")] == [503, 503] and not ls.STRANGERS
+assert [call("/words", {"about": "login"}, who=w)[0] for w in ("mine", "")] == [503, 503] and not ls.STRANGERS
 with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
     threading.Thread(target=mac.serve_forever, daemon=True).start()
     assert call("/words", {"about": "login"}, who="theirs") == (200, {"text": "Hi."})
@@ -160,7 +160,7 @@ with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
     mac.shutdown()
 ls.STRANGERS[0] -= 3600
 before = list(ls.STRANGERS)
-assert [call("/words", {"about": "login"}, who=w)[0] for w in ("me", "", "")] == [503] * 3   # the socket stays behind when the Mac goes off
+assert [call("/words", {"about": "login"}, who=w)[0] for w in ("mine", "", "")] == [503] * 3   # the socket stays behind when the Mac goes off
 assert list(ls.STRANGERS) == before      # those calls took no place and gave none back
 # Bad input never becomes an account.
 for bad in (("BAD NAME", TOK["aa"]), ("ok", "not-a-token")):
