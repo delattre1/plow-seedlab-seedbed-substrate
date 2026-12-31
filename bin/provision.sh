@@ -45,7 +45,7 @@ ready_one(){
     -e TKMX_API_KEY="${TKMX_API_KEY:-}" -e TKMX_USERNAME="${TKMX_USERNAME:-}" -e TKMX_SERVER_URL="${TKMX_SERVER_URL:-https://tokenmaxxing.odio.dev}" \
     -v "$vol:$CLAUDE_MOUNT" "$GOLDEN_IMAGE" >/dev/null 2>&1 || { $LEASE release "$vol" >/dev/null 2>&1; echo "RUN_FAILED"; return 1; }
   local d=$(( SECONDS + 60 ))
-  while [ "$SECONDS" -lt "$d" ]; do $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null && break; sleep 0.3; done
+  until $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null; do [ "$SECONDS" -lt "$d" ] || { echo "TIMEOUT"; return 1; }; sleep 0.3; done
   MP="${MP:-$HOME/mypeople/bin/mp}" DOCKER="$DOCKER" CENTRAL_BOSS="${CENTRAL_BOSS:-daniels-MacBook-Pro-2/main:Boss}" \
     "$ROOT/bin/spawn-boss.sh" "$ctr" >/dev/null 2>&1 || { echo "BOSS_FAILED"; return 1; }
   echo "READY"

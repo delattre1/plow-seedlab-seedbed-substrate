@@ -2,14 +2,14 @@
 # ============================================================================
 # spin.sh — spin N substrate containers from the golden image, each leasing a
 # DISTINCT auth volume from the bank (atomic lease-next-free), then wait until
-# each is SUBSTRATE_READY.
+# each has booted (~/SUBSTRATE_BOOTED.json).
 #
 # Flow per substrate (the spin-from-image + lease-next-free flow):
 #   1. ATOMIC lease next-free auth volume from the bank (lease.sh acquire).
 #        - no free volume -> fail fast for THAT substrate (never double-lease).
 #   2. docker run -d the golden image, mounting the leased volume at ~/.claude
 #      (same flags as seedbed.seed.md Step 4).
-#   3. wait for the SUBSTRATE_READY marker (golden image boots pre-hydrated).
+#   3. wait for ~/SUBSTRATE_BOOTED.json, which only the container's own boot writes.
 #
 # Because the image is a pre-hydrated seed snapshot, boot only re-establishes
 # per-node identity (tailnet join, queue-client, worker, ttyd, recorder) — fast.
@@ -19,7 +19,7 @@
 #   name-prefix  container name prefix (default: sub) -> <prefix>-1..<prefix>-N
 #
 # Env (source bank/bank.env first): GOLDEN_IMAGE, CLAUDE_MOUNT, BANK_SIZE,
-#   READY_MARKER, READY_TIMEOUT, SEEDBED_LEASE_DIR, DOCKER.
+#   READY_TIMEOUT, SEEDBED_LEASE_DIR, DOCKER.
 # ============================================================================
 set -uo pipefail
 
@@ -36,18 +36,15 @@ SUBSTRATE_ENV="${SUBSTRATE_ENV:-$HOME/.config/seedbed/substrate.env}"
 # snapshot. Without this, hard assignments in substrate.env clobber a caller's
 # GOLDEN_IMAGE (e.g. seedbed-golden:v2-bridge), BANK_FILE, SEEDBED_LEASE_DIR, etc.
 # (discordhydrate 2026-06-29). The caller no longer needs a dedicated SUBSTRATE_ENV.
-_SPIN_CTRL_VARS="GOLDEN_IMAGE BANK_FILE SEEDBED_LEASE_DIR BANK_SIZE READY_MARKER READY_TIMEOUT CLAUDE_MOUNT DOCKER SPIN_CMD"
+_SPIN_CTRL_VARS="GOLDEN_IMAGE BANK_FILE SEEDBED_LEASE_DIR BANK_SIZE READY_TIMEOUT CLAUDE_MOUNT DOCKER SPIN_CMD"
 for _v in $_SPIN_CTRL_VARS; do eval "[ -n \"\${$_v+x}\" ] && _SPIN_SAVED_$_v=\"\${$_v}\""; done
 # shellcheck disable=SC1090
 [ -f "$SUBSTRATE_ENV" ] && . "$SUBSTRATE_ENV"
 for _v in $_SPIN_CTRL_VARS; do eval "[ -n \"\${_SPIN_SAVED_$_v+x}\" ] && $_v=\"\${_SPIN_SAVED_$_v}\""; done
 GOLDEN_IMAGE="${GOLDEN_IMAGE:-seedbed-golden:latest}"
 CLAUDE_MOUNT="${CLAUDE_MOUNT:-/home/tester/.claude}"
-# golden-boot.sh writes ~/SUBSTRATE_BOOTED.json (READY-TO-USE gate); a from-seed
-# hydrate writes ~/SUBSTRATE_READY.json. Default to BOOTED (the golden marker) and
-# accept EITHER in wait_ready, so both pipelines work (marker mismatch fix).
-READY_MARKER="${READY_MARKER:-/home/tester/SUBSTRATE_BOOTED.json}"
-READY_MARKER_ALT="${READY_MARKER_ALT:-/home/tester/SUBSTRATE_READY.json}"
+# golden-boot.sh writes it when this container is ready to use.
+READY_MARKER=/home/tester/SUBSTRATE_BOOTED.json
 READY_TIMEOUT="${READY_TIMEOUT:-15}"
 
 N="${1:?usage: spin.sh <N> [name-prefix]}"
@@ -89,12 +86,11 @@ spin_one(){
   fi
 }
 
-# Wait until a container has the readiness marker (BOOTED for a golden image, or
-# READY for a from-seed hydrate) — or timeout.
+# Wait until a container has the readiness marker — or timeout.
 wait_ready(){
   local ctr="$1" deadline=$(( SECONDS + READY_TIMEOUT ))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    $DOCKER exec "$ctr" sh -c "test -f '$READY_MARKER' || test -f '$READY_MARKER_ALT'" 2>/dev/null && return 0
+    $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null && return 0
     sleep 0.3
   done
   return 1

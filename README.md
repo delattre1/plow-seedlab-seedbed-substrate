@@ -103,6 +103,8 @@ heartbeat. Any gate not truly confirmed → no marker (stale one removed) →
 
 **Downstream rule:** absence of `~/SUBSTRATE_READY.json` is a **HARD STOP** — do not clone,
 hydrate, or run any seed on a node that lacks the marker (`BLOCKED_REASON=substrate_not_ready`).
+This holds for a node made from the seed. A container spun from the golden image has
+`~/SUBSTRATE_BOOTED.json` instead: its own boot writes it, and the image holds neither file.
 
 ## Acceptance gates (CEO-locked)
 
@@ -150,7 +152,7 @@ substrates; you rebuild only when the seed or a fold changes.
 ### 2. USE — spin substrates from the golden image (the everyday command)
 
 ```sh
-# A) spin N, each leases a distinct auth volume, wait until SUBSTRATE_READY:
+# A) spin N, each leases a distinct auth volume, wait until each has booted:
 bin/spin.sh <N> [name-prefix]          # prefix default: sub  ->  sub-1..sub-N
 
 # B) spin N AND spawn a live Boss claude in each + print attach URL + timing:
@@ -284,8 +286,8 @@ config.env.example template for the gitignored host env (secrets by name only)
 - **Leaked leases → reaped hourly.** A container that dies **without** `teardown.sh` (crash,
   reboot, `docker rm`) used to leak its lease forever (we found 9 week-old leaks on 2026-07-02).
   `bin/reap-dead-leases.sh` closes this: for each lease it releases **only** when
-  `docker inspect <holder>` fails (container truly gone) — never a live/stopped holder; volumes
-  are always kept. Wired as an hourly server cron. `teardown.sh` remains the clean-exit path;
+  `docker ps -a` answers and does not name the holder, and the lease is older than 10 minutes —
+  never a live/stopped holder; without an answer from Docker it releases nothing. Volumes are always kept. Wired as an hourly server cron. `teardown.sh` remains the clean-exit path;
   the reaper is the safety net for the un-clean ones.
 
 ## Secrets (PUBLIC repo)

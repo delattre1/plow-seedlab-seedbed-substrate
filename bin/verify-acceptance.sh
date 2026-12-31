@@ -36,7 +36,7 @@ T0=$SECONDS
 G1ELAPSED=$(( SECONDS - T0 ))
 ready5=$($DOCKER ps --format '{{.Names}}' | grep -cE "^${PFX}-[1-5]$")
 readymark=0
-for i in 1 2 3 4 5; do $DOCKER exec "${PFX}-$i" test -f "$READY_MARKER" 2>/dev/null && readymark=$((readymark+1)); done
+for i in 1 2 3 4 5; do $DOCKER exec "${PFX}-$i" test -f /home/tester/SUBSTRATE_BOOTED.json 2>/dev/null && readymark=$((readymark+1)); done
 echo "gate1: containers up=$ready5 with-marker=$readymark elapsed=${G1ELAPSED}s"
 { [ "$readymark" -eq 5 ] && [ "$G1ELAPSED" -le 15 ]; } && ok "5 SUBSTRATE_READY in ${G1ELAPSED}s (<=15s)" || no "gate1 (ready=$readymark/5, ${G1ELAPSED}s)"
 hr

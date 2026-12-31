@@ -136,7 +136,7 @@ ls.SKILLS_FILE.write_bytes(b"\x1f\x8bpretend")
 assert call("/skills") == (200, b"\x1f\x8bpretend") and call("/skills", who="theirs")[0] == 401
 
 # /words passes the kind through the tunnel's socket for any caller, and says 503 while nobody is at the other end.
-# Callers that Plow does not know share an hourly limit. Only calls that reach an agent count.
+# Callers that Plow does not know share an hourly limit. Only calls that get an answer count.
 class Mac(socketserver.StreamRequestHandler):
     def handle(self):
         self.wfile.write(json.dumps({"login": "Hi."}.get(json.loads(self.rfile.readline()), "")).encode() + b"\n")
@@ -149,6 +149,7 @@ with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
     assert call("/words", {"about": "login"}, who="theirs") == (200, {"text": "Hi."})
     assert call("/words", {"about": "x"})[0] == 503
     assert call("/words", {"about": "x" * 300}, who="")[0] == 401
+    assert [call("/words", {"about": "x"}, who="")[0] for _ in range(31)] == [503] * 31 and not ls.STRANGERS
     assert [call("/words", {"about": "login"}, who="")[0] for _ in range(31)] == [200] * 30 + [429]
     assert call("/words", {"about": "login"}) == (200, {"text": "Hi."})      # the limit is for strangers only
     ls.STRANGERS[0] -= 3600

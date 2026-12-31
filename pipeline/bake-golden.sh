@@ -66,7 +66,9 @@ echo "[bake] 5. queue-client V2 compat shim (fleet fix — card ca09a42c386febed
 # V2-compatible. Single source of truth: pipeline/queue-client-v2-shim.py.
 $DOCKER cp "$ROOT/pipeline/queue-client-v2-shim.py" "$B":/tmp/queue-client-v2-shim.py
 $DOCKER exec -u tester "$B" python3 /tmp/queue-client-v2-shim.py /home/tester/mypeople/bin/queue-client.py
-$DOCKER exec -u tester "$B" python3 -c 'import ast,sys; ast.parse(open("/home/tester/mypeople/bin/queue-client.py").read()); print("  queue-client.py parses ✓")'
+# The shim skips a client that it does not know, so the client itself must handle one V2 task list, or the bake stops here.
+$DOCKER cp "$ROOT/pipeline/queue-client-v2-check.py" "$B":/tmp/queue-client-v2-check.py
+$DOCKER exec -u tester "$B" python3 /tmp/queue-client-v2-check.py /home/tester/mypeople/bin/queue-client.py
 
 echo "[bake] 6. Chromium OS deps + pre-warmed Playwright browser (card fb8ffbb6d8b4a0ed)"
 # ROOT-CAUSE FOLD (hydration run 1ab7bbd104f7b1e1): Playwright fetches the Chromium
@@ -114,6 +116,8 @@ $DOCKER exec -u root "$B" bash -lc 'install -o tester -g tester -m 644 /tmp/laun
 echo -n "[bake] 6. chromium launch self-check: "
 $DOCKER exec -u tester "$B" node /home/tester/.pw-selftest/launch.js
 
+# A ready file in the image would call each container ready before it has booted.
+$DOCKER exec "$B" rm -f /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
 echo "[bake] commit -> $OUT"
 $DOCKER commit --change 'ENTRYPOINT ["/usr/local/bin/seedbed-golden-boot"]' "$B" "$OUT" >/dev/null
 

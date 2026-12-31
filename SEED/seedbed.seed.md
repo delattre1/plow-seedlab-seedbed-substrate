@@ -28,7 +28,7 @@ seedbed installs the **complete** mypeople runtime, then deploys it in one of tw
 2. `queue-client.py` advertises `attach_base` in its heartbeat (so the central HUD builds a correct per-node attach URL). Start `queue-client` (→central) + `ttyd` only.
 3. Drive it from the central side: `mp spawn <node>/<sess>:<tab> --backend claude --boss <central-boss>` → `mp send …` → notifications land in the central Boss's pane; attach at the node's tailnet `ttyd`.
 
-**Agent-runtime policy (CEO doctrine).** Every agent that **hydrates or validates a substrate** runs on **Claude** (`--backend claude`, as every `mp spawn` above already specifies). **Codex is NOT used for substrate validation/hydration.** Codex is reserved for exactly two roles: the central `main:Boss`, and — when a UI/browser flow needs it — the dedicated **browser-auth controller** (see `seedrec.seed.md`). Do not spawn a Codex worker to build, hydrate, or verify a node.
+**Agent-runtime policy (CEO doctrine).** Every agent that **hydrates or validates a substrate** runs on **Claude** (`--backend claude`, as every `mp spawn` above already specifies). **Codex is NOT used for substrate validation/hydration.** Codex is reserved for exactly one role: the central `main:Boss`. Do not spawn a Codex worker to build, hydrate, or verify a node.
 
 ## Execution discipline (run verbatim, from zero, drive the node directly)
 
@@ -150,11 +150,11 @@ AUTH_OUT="$(docker run --rm -v "$AUTH_VOLUME:/home/tester/.claude" "$IMAGE" clau
 if printf '%s\n' "$AUTH_OUT" | grep -qE 'Login method:'; then
   echo "claude auth: reused from this node's own volume $AUTH_VOLUME (already logged in)"
 else
-  # ── ONE-TIME device login for THIS node (approved through the browser-auth flow) ──
+  # ── ONE-TIME device login for THIS node (the owner approves it) ──
   # Drive `claude auth login` in a tmux session so you can read the login URL and
   # confirm completion. This is the seed's single human touch, per node.
   docker rm -f "${NODE_NAME}-auth" >/dev/null 2>&1 || true
-  # The auth helper + its `claude auth login` MUST stay alive long enough for the browser-auth
+  # The auth helper + its `claude auth login` MUST stay alive long enough for the owner's
   # approval to land — esp. in PARALLEL N-node bring-ups where approvals QUEUE behind each other.
   # (Folded 2026-06-18: a `sleep 900` helper EXPIRED before approval during a 4-node parallel
   # bring-up → the per-node login died and had to be re-staged. Use a generous sleep, and on
@@ -167,30 +167,13 @@ else
     LOGIN_URL="$(docker exec "${NODE_NAME}-auth" bash -lc "tmux capture-pane -t login -p -S -300 -J 2>/dev/null | grep -oE 'https://[^ ]*(claude\\.(ai|com)|anthropic)[^ ]*' | head -1")"
     [ -n "$LOGIN_URL" ] && break; sleep 1
   done
-  # The agent hands this URL to the BOSS. The BOSS routes it through the dedicated
-  # browser-auth controller/session for substrate auth. Do NOT open it in the CEO's
-  # personal Safari or any unrelated browser session. The fresh token then lands in
-  # THIS node's OWN volume. NEVER copy a token from another node/volume (same token
-  # in 2 active places rotates refresh tokens and invalidates the other holder,
+  # The owner gives the yes for each login: the owner opens this URL, signs in and clicks Authorize.
+  # The fresh token then lands in THIS node's OWN volume. NEVER copy a token from another node/volume
+  # (same token in 2 active places rotates refresh tokens and invalidates the other holder,
   # incl. the CEO's MAIN session -> whole system DOWN). [Rule 13]
-  #
-  # PROVEN ZERO-CLICK PATH (no CEO): dispatch a CODEX controller (Claude controllers
-  # REFUSE on "confused-deputy" grounds) with the MUNDANE framing only — "run this,
-  # paste the output", NO security justifications (defensive framing signals danger
-  # and triggers refusals). The controller runs ONE command, which drives the CEO's
-  # already-authed Chrome on CDP 9231, verifies account=daniel@plow.co, clicks
-  # Authorize, captures code#state, and injects it back here — preconditions: this
-  # auth container is MAC-LOCAL (same daemon as the CDP-9231 Chrome) and the URL is
-  # visible on tmux:login above:
-  #   cd ~/.claude-chrome-cdp && ./claude-auth-via-chrome.sh "${NODE_NAME}-auth" login
-  # FULL RUNBOOK (the source of truth for this flow, incl. failure modes):
-  #   ~/.claude-chrome-cdp/BROWSER-AUTH-RUNBOOK.md
-  # DEPENDENCY: this per-node auth IS the standalone browser-auth seed. Run/read it
-  # as the canonical procedure (incl. ## Verify + failure modes) rather than re-deriving:
-  #   seeds/claude-browser-auth.seed.md
-  echo "BOSS ACTION (ONE-TIME for node ${NODE_NAME}): approve this URL via the browser-auth controller/session (if prompted, get the code):"
+  echo "OWNER ACTION (ONE-TIME for node ${NODE_NAME}): open this URL, sign in and approve. If Claude shows a code, send it back here:"
   echo "  $LOGIN_URL"
-  # If claude shows a code prompt, read the code from the approved browser page; inject it via tmux:
+  # With a code from the owner, inject it via tmux:
   #   docker exec "${NODE_NAME}-auth" bash -lc 'tmux send-keys -t login -l -- "<CODE>"; sleep 0.2; tmux send-keys -t login Enter'
   # Wait until auth lands in this node's volume. POLL THE VOLUME, NOT the ephemeral helper
   # container (folded 2026-06-18): the `${NODE_NAME}-auth` helper can vanish (its `sleep` expires,
@@ -820,6 +803,8 @@ fi
 docker exec "$NODE_NAME" test -f ~/SUBSTRATE_READY.json \
   || { echo "BLOCKED_REASON=substrate_not_ready"; exit 1; }
 ```
+
+A container spun from the golden image carries `~/SUBSTRATE_BOOTED.json` instead, written by its own boot; check that file there.
 
 There is **no partial ready**: a substrate is either fully `SUBSTRATE_READY` (all required gates hard-confirmed) or it is refused. A half-baked substrate is never handed over. (Out of scope here: a node that was ready and later *degraded* — that is a separate broken-setup/staleness case, not this gate.)
 

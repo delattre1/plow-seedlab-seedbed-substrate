@@ -20,6 +20,7 @@ BANK_FILE="${BANK_FILE:-$HOME/.config/seedbed/cto-bank.txt}"          # canonica
 LEASE_DIR="${SEEDBED_LEASE_DIR:-$HOME/.config/seedbed/leases-bank}"   # canonical lease ledger
 OUT="${OUT:-$HOME/seedbed-bank-www/index.html}"
 PROBE="${PROBE:-1}"
+AUTHCHECK="${INSTALL_DIR:-$HOME/.local/share/mypeople}/bin/authcheck.py"
 NOW="$(date '+%Y-%m-%d %H:%M:%S %Z')"
 mkdir -p "$(dirname "$OUT")"
 
@@ -41,8 +42,9 @@ gather_one(){
       line=$(docker run --rm --entrypoint bash -v "$v:/c" "$BASE_IMG" -lc 'python3 -c "import json,datetime;d=json.load(open(\"/c/.credentials.json\")).get(\"claudeAiOauth\",{});e=d.get(\"expiresAt\");print((d.get(\"subscriptionType\") or \"?\")+\"|\"+(datetime.datetime.utcfromtimestamp(e/1000).strftime(\"%Y-%m-%d %H:%MZ\") if e else \"?\"))"' 2>/dev/null)
       sub="${line%%|*}"; exp="${line##*|}"
       if [ "$PROBE" = 1 ]; then
-        r=$(docker run --rm --entrypoint bash -v "$v:/home/tester/.claude" "$BASE_IMG" -lc 'timeout 45 claude -p "reply with exactly: AUTH_OK" 2>&1 | tail -1' 2>/dev/null)
-        [ "$r" = "AUTH_OK" ] && ok="PASS" || ok="FAIL"
+        r=$(docker run --rm -i --entrypoint python3 -e HOME=/home/tester -v "$v:/home/tester/.claude:ro" \
+              "$BASE_IMG" -I - --check < "$AUTHCHECK" 2>/dev/null)
+        case "$r" in live) ok=PASS ;; dead) ok=FAIL ;; *) ok=unverified ;; esac
         oktime="$NOW"
       fi
     fi

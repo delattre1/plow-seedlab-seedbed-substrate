@@ -7,11 +7,12 @@ For each one, `claude setup-token` opens Claude's authorize page in the browser.
 (or switches account) and approves there, and pastes the code if Claude asks for one. That is the only
 part a person does. This script never types a password or a code.
 
-Each token is caught as it comes out, hidden on screen ("[saved to the pool]"), checked with one tiny
-Claude request, and piped over ssh straight into the pool (`pool.py add`). It never goes in argv, a
+Each token is caught as it comes out, hidden on screen ("[saved to the pool]"), checked against the
+model directory by MyPeople, and piped over ssh straight into the pool (`pool.py add`). It never goes in argv, a
 file on this Mac, or a log.
 """
 import os
+from pathlib import Path
 import pty
 import re
 import subprocess
@@ -101,15 +102,13 @@ def dry_run():
 
 
 def works(token):
-    env = dict(os.environ, CLAUDE_CODE_OAUTH_TOKEN=token.decode())
-    env.pop("AGENT_ID", None)                 # a nested claude would fire this fleet's Stop hook as us
-    check = os.environ.get("CHECK_CMD", "claude -p 'reply with OK' --model claude-haiku-4-5")
-    r = subprocess.run(check, shell=True, env=env, capture_output=True, timeout=120)
-    if r.returncode:
-        shape = "valid" if TOKEN.fullmatch(token) else "invalid"
-        detail = TOKEN.sub(b"[redacted]", ANSI.sub(b"", (r.stderr or r.stdout)[-240:])).decode(errors="replace").strip()
-        print(f"Claude check failed (exit {r.returncode}; token shape {shape}): {detail or 'no diagnostic'}")
-    return r.returncode == 0
+    root = Path(os.getenv("INSTALL_DIR", Path.home() / ".local/share/mypeople"))
+    sys.path.insert(0, str(root / "bin"))
+    import authcheck
+    state, _, _ = authcheck.claude_metadata(token=token.decode())
+    if state != authcheck.LIVE:
+        print("MyPeople could not confirm this login.")
+    return state == authcheck.LIVE
 
 
 def reachable():

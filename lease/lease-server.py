@@ -53,6 +53,7 @@ TOKEN_FILE = Path(os.environ.get("TOKEN_FILE", "/secret/claude-setup-token"))
 SKILLS_FILE = Path(os.environ.get("SKILLS_FILE", "/secret/skills.tar.gz"))
 WORDS = str(Path(__file__).resolve().with_name("words.sock"))   # the Mac's ssh tunnel ends here
 # When an agent last wrote for callers that Plow does not know. Each call starts one, and anybody can call.
+# A call without an answer does not count.
 STRANGERS, TURN = collections.deque(maxlen=30), threading.Lock()
 
 
@@ -73,6 +74,7 @@ def owner_of(assertion):
 def words(about, stranger):
     """One message in an agent's words, "" when none answers, None when strangers used up this hour.
     The other end knows the facts of each `about`."""
+    text = place = ""
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(90)
@@ -80,12 +82,17 @@ def words(about, stranger):
                 if stranger and len(STRANGERS) == STRANGERS.maxlen and time.time() - STRANGERS[0] < 3600:
                     return None
                 s.connect(WORDS)
-                if stranger:
-                    STRANGERS.append(time.time())
+                if stranger:              # held while the agent writes, so calls at the same time count too
+                    place = time.time()
+                    STRANGERS.append(place)
             s.sendall(json.dumps(about).encode() + b"\n")
-            return json.loads(s.makefile().readline())
+            text = json.loads(s.makefile().readline())
     except (OSError, ValueError):
-        return ""
+        pass
+    if place and not text:
+        with TURN:
+            STRANGERS.remove(place)
+    return text
 
 
 class H(BaseHTTPRequestHandler):
