@@ -46,6 +46,7 @@ ready_one(){
     -v "$vol:$CLAUDE_MOUNT" "$GOLDEN_IMAGE" >/dev/null 2>&1 || { $LEASE release "$vol" >/dev/null 2>&1; echo "RUN_FAILED"; return 1; }
   local d=$(( SECONDS + 60 ))
   while [ "$SECONDS" -lt "$d" ]; do $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null && break; sleep 0.3; done
+  $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null || { echo "TIMEOUT"; return 1; }
   MP="${MP:-$HOME/mypeople/bin/mp}" DOCKER="$DOCKER" CENTRAL_BOSS="${CENTRAL_BOSS:-daniels-MacBook-Pro-2/main:Boss}" \
     "$ROOT/bin/spawn-boss.sh" "$ctr" >/dev/null 2>&1 || { echo "BOSS_FAILED"; return 1; }
   echo "READY"

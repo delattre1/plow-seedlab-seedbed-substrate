@@ -2,14 +2,14 @@
 # ============================================================================
 # spin.sh — spin N substrate containers from the golden image, each leasing a
 # DISTINCT auth volume from the bank (atomic lease-next-free), then wait until
-# each is SUBSTRATE_READY.
+# each has booted (~/SUBSTRATE_BOOTED.json).
 #
 # Flow per substrate (the spin-from-image + lease-next-free flow):
 #   1. ATOMIC lease next-free auth volume from the bank (lease.sh acquire).
 #        - no free volume -> fail fast for THAT substrate (never double-lease).
 #   2. docker run -d the golden image, mounting the leased volume at ~/.claude
 #      (same flags as seedbed.seed.md Step 4).
-#   3. wait for the SUBSTRATE_READY marker (golden image boots pre-hydrated).
+#   3. wait for ~/SUBSTRATE_BOOTED.json, which only the container's own boot writes.
 #
 # Because the image is a pre-hydrated seed snapshot, boot only re-establishes
 # per-node identity (tailnet join, queue-client, worker, ttyd, recorder) — fast.

@@ -48,6 +48,8 @@ for d in "$LEASE_DIR"/*/; do
   if [ -z "$holder" ]; then
     echo "$(ts) reap: KEEP $vol (no holder file — leave for a human)"; kept=$((kept+1)); continue
   fi
+  # A launch takes its lease first and makes its container after that, so a young lease has no container yet.
+  [ -n "$(find "$d" -maxdepth 0 -mmin -10)" ] && { kept=$((kept+1)); continue; }
   # The ONE safety gate: a lease is reaped ONLY if its holder container is truly gone.
   if grep -qxF -- "$holder" <<<"$names"; then
     kept=$((kept+1))                            # holder exists (running or stopped) -> never yank

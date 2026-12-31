@@ -821,6 +821,8 @@ docker exec "$NODE_NAME" test -f ~/SUBSTRATE_READY.json \
   || { echo "BLOCKED_REASON=substrate_not_ready"; exit 1; }
 ```
 
+A container spun from the golden image carries `~/SUBSTRATE_BOOTED.json` instead, written by its own boot; check that file there.
+
 There is **no partial ready**: a substrate is either fully `SUBSTRATE_READY` (all required gates hard-confirmed) or it is refused. A half-baked substrate is never handed over. (Out of scope here: a node that was ready and later *degraded* — that is a separate broken-setup/staleness case, not this gate.)
 
 > **UPSTREAM RECOMMENDATION (mypeople queue-server):** store the `substrate_ready` heartbeat field on the client record and surface it in `/clients` + the HUD, so `mp status` shows readiness at a glance. Until then, `~/SUBSTRATE_READY.json` on the node is the canonical artifact.
