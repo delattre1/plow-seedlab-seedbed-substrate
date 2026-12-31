@@ -3,7 +3,6 @@ import io
 import json
 import os
 import subprocess
-import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -14,7 +13,7 @@ tmp = Path(tempfile.mkdtemp())
 (tmp / "workspace/seedlab").mkdir(parents=True)
 (tmp / ".config/mypeople/queue.env").write_text("QUEUE_URL=http://x\nQUEUE_SECRET=%s\n" % KEY["QUEUE_SECRET"])
 (tmp / "workspace/seedlab/.env").write_text("TAILSCALE_API_KEY=%s\nTKMX_API_KEY='%s'\n" % (KEY["TAILSCALE_API_KEY"], KEY["TKMX_API_KEY"]))
-(tmp / "docker").write_text("#!/bin/sh\necho $1 >> %s/calls\ncase $1 in commit) echo img;; save) cat %s/$2;; esac\n" % (tmp, tmp))
+(tmp / "docker").write_text("#!/bin/sh\ncase $1 in commit) echo img;; save) cat %s/$2;; tag) echo $2 > %s/$3;; esac\n" % (tmp, tmp))
 (tmp / "docker").chmod(0o755)
 
 
@@ -49,10 +48,10 @@ assert "a Claude login in /home/tester/.claude/x" in scan([tar({"home/tester/.cl
 assert "image_not_read" in scan([])[1]           # no answer is a no
 assert "a Tailscale identity in /x" in scan([tar({"x": b'{"_machinekey": "made-up"}'})])[1]
 # The tag moves to a new image only when the scan finds nothing in it.
-for body, calls in ((clean, "exec commit save tag"), (queue, "exec commit save")):
-    (tmp / "calls").unlink()
-    code = scan([tar(body)], program=("commit-golden.sh", "node", "seedbed-golden:latest"))[0]
-    assert (code == 0, (tmp / "calls").read_text().split()) == (body is clean, calls.split())
+for body, tagged in ((clean, "img"), (queue, "the image before")):
+    (tmp / "golden").write_text("the image before")
+    assert (scan([tar(body)], program=("commit-golden.sh", "node", "golden"))[0] == 0) == (body is clean)
+    assert (tmp / "golden").read_text().strip() == tagged
 # substrate.env alone is enough, with its own name for the queue secret.
 (tmp / ".config/mypeople/queue.env").unlink()
 (tmp / "workspace/seedlab/.env").unlink()
