@@ -4,7 +4,7 @@
 #
 # Drives a REAL blind from-seed hydrate of the mypeople CORE seed on an already-spun,
 # AUTHED bare node (inner-base:clean + a mounted leased Claude auth volume — NO human
-# auth). A blind Claude in the node reads mypeople.seed.md, runs every §12 Step, runs
+# auth). A MyPeople worker reads mypeople.seed.md, runs every §12 Step, runs
 # its OWN §14 ## Verify (§15 J-jury + browser a-Q + Nightwatch), and prints
 # SEED_RESULT=DONE. This driver captures the real result + per-gate pass/fail.
 #
@@ -13,7 +13,7 @@
 #   spin.sh:  GOLDEN_IMAGE=inner-base:clean SPIN_CMD='sleep infinity' bin/spin.sh 1 core
 #   then:     hydrate-core.sh <NODE> <SEED_PATH> <OUTDIR>
 #
-# Auth is proven up front (claude auth status). TS_AUTHKEY comes from the env/SUBSTRATE_ENV
+# Auth is proven up front (MyPeople metadata check). TS_AUTHKEY comes from the env/SUBSTRATE_ENV
 # (headless tailscale — never device login). Standalone mode (no UPSTREAM_*) = a complete
 # self-sufficient node, the real user's fresh-from-zero install (seed §10).
 # ============================================================================
@@ -26,61 +26,35 @@ HYDRATE_TIMEOUT="${HYDRATE_TIMEOUT:-2700}"   # 45m — a full runtime build + §
 mkdir -p "$OUTDIR"; OUTDIR="$(cd "$OUTDIR" && pwd)"
 dex(){ $DOCKER exec "$NODE" bash -lc "$1"; }
 
-emit(){ echo "[hydrate-core $(printf '%(%H:%M:%S)T' -1)] $*"; }
+emit(){ echo "[hydrate-core $(date +%T)] $*"; }
 
 # ── 0. preconditions: node up + claude AUTHED (mounted volume, no login) ──────
 $DOCKER inspect "$NODE" >/dev/null 2>&1 || { echo "FATAL: node $NODE not found"; exit 1; }
-# Prove auth by the SAME probe discordhydrate used: a trivial claude -p must return
-# non-empty (an unauthed claude errors/empties). Warn (don't hard-abort) on phrasing.
-if dex 'test -s $HOME/.claude/.credentials.json'; then emit "creds file present"; else emit "WARN: no creds file at ~/.claude"; fi
-if dex 'timeout 60 claude -p "reply with exactly: AUTH_OK" 2>/dev/null | grep -q AUTH_OK'; then
-  emit "auth OK (claude -p probe) on $NODE"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+AUTHCHECK="${INSTALL_DIR:-$HOME/.local/share/mypeople}/bin/authcheck.py"
+if $DOCKER exec -i "$NODE" python3 -I - --check < "$AUTHCHECK"; then
+  emit "MyPeople confirmed the node login"
 else
-  emit "WARN: claude -p probe did not echo AUTH_OK (proceeding — discordhydrate pre-confirmed AUTH_OK)"
+  emit "WARN: node login unconfirmed. MyPeople runs the installer on the coordinator."
 fi
 dex 'command -v python3 >/dev/null || { echo NO_PYTHON3; exit 1; }' || { echo "FATAL: no python3 in base"; exit 1; }
 
 # ── 1. deliver the CORE seed (bootstrap: no queue yet, so docker cp — NOT the
 #      Rule-12 over-queue path, which only applies to product seeds on a live node) ─
-docker cp "$SEED" "$NODE:/home/tester/mypeople.seed.md"
+$DOCKER cp "$SEED" "$NODE:/home/tester/mypeople.seed.md"
 dex 'sudo chown tester:tester /home/tester/mypeople.seed.md 2>/dev/null; true'
 emit "seed delivered ($(wc -l <"$SEED") lines) -> /home/tester/mypeople.seed.md"
 
-# ── 2. blind hydrate: HEADLESS claude -p (no first-run TUI: the interactive TUI blocks
-#      on the trust/onboarding dialog before the composer; claude -p auto-proceeds — same
-#      probe that returned AUTH_OK). Backgrounded in-node, streaming to a log we poll. ─
-# Pre-seed onboarding/trust flags defensively so nothing gates (harmless if already set).
-dex 'python3 - <<PY 2>/dev/null || true
-import json,os
-p=os.path.expanduser("~/.claude.json"); d={}
-try: d=json.load(open(p))
-except Exception: pass
-d["hasCompletedOnboarding"]=True; d.setdefault("theme","dark")
-d.setdefault("projects",{}).setdefault("/home/tester",{})["hasTrustDialogAccepted"]=True
-open(p,"w").write(json.dumps(d)); print("claude.json flags set")
-PY'
-PROMPT='Read /home/tester/mypeople.seed.md and EXECUTE it fully as the hydrating agent: run every ## Step in order to SEED_RESULT=DONE, then run its ## Verify (exit code = truth). This is a STANDALONE fresh install (no UPSTREAM queue). TS_AUTHKEY is in your environment for the headless tailscale join. Work autonomously, non-interactively (use all defaults from the §10 Inputs table); do NOT ask questions. Finish by printing SEED_RESULT=DONE, or BLOCKED_REASON=<short reason> if you truly cannot proceed.'
-dex "cd /home/tester && rm -f hydrate.out; nohup claude --dangerously-skip-permissions -p $(printf '%q' "$PROMPT") > /home/tester/hydrate.out 2>&1 & echo \$! > /home/tester/hydrate.pid"
-emit "seed handed to headless claude -p (pid $(dex 'cat /home/tester/hydrate.pid 2>/dev/null')); driving to SEED_RESULT (timeout ${HYDRATE_TIMEOUT}s)"
-
-# ── 3. wait for SEED_RESULT / BLOCKED_REASON (poll the log + liveness) ────────
-SEED_RESULT=""; deadline=$(( $(date +%s) + HYDRATE_TIMEOUT ))
-# Marker detection order matters: a genuine BLOCKED run's prose can contain the phrase
-# "SEED_RESULT=DONE" (e.g. "could not proceed to SEED_RESULT=DONE"), so check for a REAL
-# BLOCKED_REASON=<token> FIRST; only then accept DONE.
-while [ "$(date +%s)" -lt "$deadline" ]; do
-  OUTLOG="$(dex 'cat /home/tester/hydrate.out 2>/dev/null' || true)"
-  BR="$(echo "$OUTLOG" | grep -oE 'BLOCKED_REASON=[A-Za-z0-9_.:-]+' | tail -1)"
-  if [ -n "$BR" ]; then SEED_RESULT="$BR"; break; fi
-  if echo "$OUTLOG" | grep -qE '(^|[^A-Za-z=])SEED_RESULT=DONE([^A-Za-z]|$)' \
-     && ! echo "$OUTLOG" | grep -qiE 'could not|cannot|unable|proceed to SEED_RESULT'; then SEED_RESULT=DONE; break; fi
-  if ! dex 'kill -0 $(cat /home/tester/hydrate.pid 2>/dev/null) 2>/dev/null'; then
-    SEED_RESULT="${SEED_RESULT:-PROC_EXITED_NO_MARKER}"; break
-  fi
-  sleep 15
-done
-dex 'cat /home/tester/hydrate.out 2>/dev/null' > "$OUTDIR/hydrate-transcript.txt" || true
-emit "hydrate ended: ${SEED_RESULT:-TIMEOUT}"
+# The coordinator can reach the container before the guest has a MyPeople installation.
+SEED_RESULT=FAILED
+if DOCKER="$DOCKER" python3 "$HERE/mp-hydrate.py" "$NODE" mypeople.seed.md --timeout "$HYDRATE_TIMEOUT" \
+   | tee "$OUTDIR/hydrate-transcript.txt"; then
+  SEED_RESULT=DONE
+else
+  reason=$(grep '^BLOCKED_REASON=' "$OUTDIR/hydrate-transcript.txt" | tail -1)
+  SEED_RESULT="${reason:-FAILED}"
+fi
+emit "hydrate ended: $SEED_RESULT"
 
 # ── 4. INDEPENDENT re-verify (Rule 15): re-run the seed's OWN generated harness ──
 # The seed generates verify.sh (§14) → §15 J-jury + browser a-Q + Nightwatch. Re-run it
@@ -123,5 +97,5 @@ res = {
 }
 json.dump(res, open(os.path.join(outdir,"RESULT.json"),"w"), indent=2)
 print(json.dumps(res, indent=2))
+sys.exit(0 if res["verdict"]=="PASS" else 1)
 PY
-echo "hydrate-core RESULT -> $OUTDIR/RESULT.json"
