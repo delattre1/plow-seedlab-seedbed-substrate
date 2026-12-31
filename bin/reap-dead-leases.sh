@@ -8,7 +8,7 @@
 # holder, silently starving the bank (we found 9 such week-old leaks on 2026-07-02).
 #
 # This reaper releases ONLY leases whose holder container no longer exists — proven by
-# `docker inspect <holder>` FAILING. It NEVER touches a lease whose holder still exists
+# a `docker ps -a` that answered and does not name it. Without an answer it releases nothing. It NEVER touches a lease whose holder still exists
 # (running OR stopped). Volumes are always kept (lease-only release), same as teardown.
 # Idempotent + safe to run on a timer (see the hourly cron in Install below).
 #
@@ -38,6 +38,8 @@ DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 ts(){ date -u +%Y-%m-%dT%H:%M:%SZ; }
 [ -d "$LEASE_DIR" ] || { echo "$(ts) reap: no lease dir ($LEASE_DIR) — nothing to do"; exit 0; }
 
+names="$($DOCKER ps -a --format '{{.Names}}')" || { echo "$(ts) reap: docker does not answer — nothing released"; exit 1; }
+
 reaped=0; kept=0
 for d in "$LEASE_DIR"/*/; do
   [ -d "$d" ] || continue                       # no locks -> glob stays literal -> skip
@@ -47,7 +49,7 @@ for d in "$LEASE_DIR"/*/; do
     echo "$(ts) reap: KEEP $vol (no holder file — leave for a human)"; kept=$((kept+1)); continue
   fi
   # The ONE safety gate: a lease is reaped ONLY if its holder container is truly gone.
-  if $DOCKER inspect "$holder" >/dev/null 2>&1; then
+  if grep -qxF -- "$holder" <<<"$names"; then
     kept=$((kept+1))                            # holder exists (running or stopped) -> never yank
   else
     if [ "$DRY" = 1 ]; then

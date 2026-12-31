@@ -45,6 +45,8 @@ echo "[golden] confirming SUBSTRATE_READY marker on $NODE ..."
 $DOCKER exec "$NODE" test -f "$READY_MARKER" \
   || { echo "BLOCKED_REASON=node_not_substrate_ready (no $READY_MARKER) — refusing to snapshot a half-baked substrate"; exit 1; }
 
+# A ready file in the image would call each container ready before it has booted.
+$DOCKER exec "$NODE" rm -f "$READY_MARKER" /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
 echo "[golden] snapshotting $NODE -> $TAG ..."
 # Bake a fast-boot entrypoint that re-establishes per-node identity then re-runs
 # the seed's Verify hard-gate to (re)write SUBSTRATE_READY. (Entrypoint lives in

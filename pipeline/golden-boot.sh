@@ -30,6 +30,8 @@ CENTRAL_QUEUE_URL="${CENTRAL_QUEUE_URL:?}"
 CENTRAL_QUEUE_SECRET="${CENTRAL_QUEUE_SECRET:?}"
 CENTRAL_BOSS="${CENTRAL_BOSS:-daniels-MacBook-Pro-2/main:Boss}"
 log(){ echo "[golden-boot:$NODE_NAME] $*"; }
+# Only this boot may say that this container is ready.
+rm -f /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
 
 # ---- 0. working DNS (the golden image baked the build node's resolv.conf, which
 #         points at a LAN/MagicDNS resolver unreachable from a fresh container's

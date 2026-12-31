@@ -43,11 +43,8 @@ for _v in $_SPIN_CTRL_VARS; do eval "[ -n \"\${$_v+x}\" ] && _SPIN_SAVED_$_v=\"\
 for _v in $_SPIN_CTRL_VARS; do eval "[ -n \"\${_SPIN_SAVED_$_v+x}\" ] && $_v=\"\${_SPIN_SAVED_$_v}\""; done
 GOLDEN_IMAGE="${GOLDEN_IMAGE:-seedbed-golden:latest}"
 CLAUDE_MOUNT="${CLAUDE_MOUNT:-/home/tester/.claude}"
-# golden-boot.sh writes ~/SUBSTRATE_BOOTED.json (READY-TO-USE gate); a from-seed
-# hydrate writes ~/SUBSTRATE_READY.json. Default to BOOTED (the golden marker) and
-# accept EITHER in wait_ready, so both pipelines work (marker mismatch fix).
+# golden-boot.sh writes ~/SUBSTRATE_BOOTED.json when this container is ready to use.
 READY_MARKER="${READY_MARKER:-/home/tester/SUBSTRATE_BOOTED.json}"
-READY_MARKER_ALT="${READY_MARKER_ALT:-/home/tester/SUBSTRATE_READY.json}"
 READY_TIMEOUT="${READY_TIMEOUT:-15}"
 
 N="${1:?usage: spin.sh <N> [name-prefix]}"
@@ -89,12 +86,11 @@ spin_one(){
   fi
 }
 
-# Wait until a container has the readiness marker (BOOTED for a golden image, or
-# READY for a from-seed hydrate) — or timeout.
+# Wait until a container has the readiness marker — or timeout.
 wait_ready(){
   local ctr="$1" deadline=$(( SECONDS + READY_TIMEOUT ))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    $DOCKER exec "$ctr" sh -c "test -f '$READY_MARKER' || test -f '$READY_MARKER_ALT'" 2>/dev/null && return 0
+    $DOCKER exec "$ctr" test -f "$READY_MARKER" 2>/dev/null && return 0
     sleep 0.3
   done
   return 1

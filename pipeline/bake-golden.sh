@@ -114,6 +114,8 @@ $DOCKER exec -u root "$B" bash -lc 'install -o tester -g tester -m 644 /tmp/laun
 echo -n "[bake] 6. chromium launch self-check: "
 $DOCKER exec -u tester "$B" node /home/tester/.pw-selftest/launch.js
 
+# A ready file in the image would call each container ready before it has booted.
+$DOCKER exec "$B" rm -f /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
 echo "[bake] commit -> $OUT"
 $DOCKER commit --change 'ENTRYPOINT ["/usr/local/bin/seedbed-golden-boot"]' "$B" "$OUT" >/dev/null
 
