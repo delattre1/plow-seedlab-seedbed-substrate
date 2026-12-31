@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import socketserver
 import tempfile
 import threading
 import urllib.error
@@ -133,6 +134,21 @@ assert call("/token") == (200, {"token": "sk-ant-oat01-test"})
 assert call("/token", who="theirs")[0] == 401
 ls.SKILLS_FILE.write_bytes(b"\x1f\x8bpretend")
 assert call("/skills") == (200, b"\x1f\x8bpretend") and call("/skills", who="theirs")[0] == 401
+
+# /words passes the kind through the tunnel's socket for any Plow agent, and says 503 while nobody is at the other end.
+class Mac(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.wfile.write(json.dumps({"login": "Hi."}.get(json.loads(self.rfile.readline()), "")).encode() + b"\n")
+
+
+ls.WORDS = str(tmp / "words.sock")
+assert call("/words", {"about": "login"})[0] == 503
+with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
+    threading.Thread(target=mac.serve_forever, daemon=True).start()
+    assert call("/words", {"about": "login"}, who="theirs") == (200, {"text": "Hi."})
+    assert call("/words", {"about": "x"})[0] == 503 and call("/words", {"about": "login"}, who="")[0] == 401
+    mac.shutdown()
+assert call("/words", {"about": "login"})[0] == 503      # the socket stays behind when the Mac goes off
 # Bad input never becomes an account.
 for bad in (("BAD NAME", TOK["aa"]), ("ok", "not-a-token")):
     try:

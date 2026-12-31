@@ -10,6 +10,8 @@
                                                    caller's Claude is back on the new one)
   POST /token                                   -> {token}: the single long-lived login, for releases
                                                    older than the pool client (transition only)
+  POST /words     {about}                       -> {text}: what a VM without a login tells its owner, written by
+                                                   an agent on the bank owner's Mac (503 while that is off)
   POST /skills                                  -> the owner's personal Claude skills, a .tar.gz
   POST /beacon                                  -> logs one boot-step line from a VM (no auth, no secrets)
   GET  /status                                  -> pool counts only (it is unauthenticated)
@@ -29,6 +31,7 @@ but the owner's hostnames, contacts and accounts, so never in the public image e
 """
 import json
 import os
+import socket
 import sys
 import time
 import urllib.request
@@ -45,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pool  # noqa: E402
 TOKEN_FILE = Path(os.environ.get("TOKEN_FILE", "/secret/claude-setup-token"))
 SKILLS_FILE = Path(os.environ.get("SKILLS_FILE", "/secret/skills.tar.gz"))
+WORDS = str(Path(__file__).resolve().with_name("words.sock"))   # the Mac's ssh tunnel ends here
 
 
 def log(msg):
@@ -59,6 +63,18 @@ def owner_of(assertion):
             return json.load(r).get("owner_uid")
     except Exception:
         return None
+
+
+def words(about):
+    """One message in an agent's words, or "" when none answers. The other end knows the facts of each `about`."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(90)
+            s.connect(WORDS)
+            s.sendall(json.dumps(about).encode() + b"\n")
+            return json.loads(s.makefile().readline())
+    except (OSError, ValueError):
+        return ""
 
 
 class H(BaseHTTPRequestHandler):
@@ -119,6 +135,11 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             return self.wfile.write(data)
+        if p == "/words":
+            about = str(body.get("about") or "")[:40]
+            text = words(about)
+            log("words %s: %s" % (about, "written" if text else "no agent answered"))
+            return self._send(200, {"text": text}) if text else self._send(503, {"error": "no agent answered"})
         if p == "/checkout":
             holder = str(body.get("holder") or "")[:120]
             if not holder:
