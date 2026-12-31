@@ -73,6 +73,7 @@ def owner_of(assertion):
 def words(about, stranger):
     """One message in an agent's words, "" when none answers, None when strangers used up this hour.
     The other end knows the facts of each `about`."""
+    mine, line = None, ""
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(90)
@@ -81,10 +82,15 @@ def words(about, stranger):
                     return None
                 s.connect(WORDS)
                 if stranger:
-                    STRANGERS.append(time.time())
+                    mine = time.time()
+                    STRANGERS.append(mine)
             s.sendall(json.dumps(about).encode() + b"\n")
-            return json.loads(s.makefile().readline())
+            line = s.makefile().readline()
+        return json.loads(line)
     except (OSError, ValueError):
+        if mine and not line:      # no reply, so the call does not count
+            with TURN:
+                STRANGERS.remove(mine)
         return ""
 
 
@@ -152,8 +158,6 @@ class H(BaseHTTPRequestHandler):
             if text is None:
                 log("words: strangers used up this hour")
                 return self._send(429, {"error": "too many calls, ask again later"})
-            if owner is None and not text and STRANGERS:
-                STRANGERS.pop()      # no agent wrote, so the call does not count
             log("words: " + ("written" if text else "no agent answered"))
             return self._send(200, {"text": text}) if text else self._send(503, {"error": "no agent answered"})
         if p == "/checkout":

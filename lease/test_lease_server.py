@@ -136,10 +136,12 @@ ls.SKILLS_FILE.write_bytes(b"\x1f\x8bpretend")
 assert call("/skills") == (200, b"\x1f\x8bpretend") and call("/skills", who="theirs")[0] == 401
 
 # /words passes the kind through the tunnel's socket for any caller, and says 503 while nobody is at the other end.
-# Callers that Plow does not know share an hourly limit. Only calls that reach an agent count.
+# Callers that Plow does not know share an hourly limit. Every call that gets a reply counts, also an empty one.
 class Mac(socketserver.StreamRequestHandler):
     def handle(self):
-        self.wfile.write(json.dumps({"login": "Hi."}.get(json.loads(self.rfile.readline()), "")).encode() + b"\n")
+        about = json.loads(self.rfile.readline())
+        if about != "cut":      # the Mac stops before it replies
+            self.wfile.write(json.dumps({"login": "Hi."}.get(about, "")).encode() + b"\n")
 
 
 ls.WORDS = str(tmp / "words.sock")
@@ -149,13 +151,17 @@ with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
     assert call("/words", {"about": "login"}, who="theirs") == (200, {"text": "Hi."})
     assert call("/words", {"about": "x"})[0] == 503
     assert call("/words", {"about": "x" * 300}, who="")[0] == 401
-    assert [call("/words", {"about": "login"}, who="")[0] for _ in range(31)] == [200] * 30 + [429]
+    assert [call("/words", {"about": "cut"}, who="")[0] for _ in range(3)] == [503] * 3 and not ls.STRANGERS
+    assert [call("/words", {"about": "x"}, who="")[0] for _ in range(2)] == [503] * 2      # an agent started
+    assert [call("/words", {"about": "login"}, who="")[0] for _ in range(29)] == [200] * 28 + [429]
     assert call("/words", {"about": "login"}) == (200, {"text": "Hi."})      # the limit is for strangers only
     ls.STRANGERS[0] -= 3600
-    assert [call("/words", {"about": "x"}, who="")[0] for _ in range(3)] == [503] * 3   # taken, but nobody wrote
     assert [call("/words", {"about": "login"}, who="")[0] for _ in range(2)] == [200, 429]
     mac.shutdown()
-assert call("/words", {"about": "login"})[0] == 503      # the socket stays behind when the Mac goes off
+ls.STRANGERS[0] -= 3600
+before = list(ls.STRANGERS)
+assert [call("/words", {"about": "login"}, who=w)[0] for w in ("me", "", "")] == [503] * 3   # the socket stays behind when the Mac goes off
+assert list(ls.STRANGERS) == before      # those calls took no place and gave none back
 # Bad input never becomes an account.
 for bad in (("BAD NAME", TOK["aa"]), ("ok", "not-a-token")):
     try:
