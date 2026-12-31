@@ -165,7 +165,7 @@ class H(BaseHTTPRequestHandler):
             holder = str(body.get("holder") or "")[:120]
             if not holder:
                 return self._send(400, {"error": "holder required"})
-            got = pool.checkout("vm:" + holder, LEASE_TTL)
+            got = pool.checkout("vm:%s:%s" % (owner, holder), LEASE_TTL)   # two owners can give their VMs the same name
             if not got:
                 log("no free login for %s" % holder)
                 return self._send(409, {"error": "no-capacity: every login in the pool is held, limited or disabled"})

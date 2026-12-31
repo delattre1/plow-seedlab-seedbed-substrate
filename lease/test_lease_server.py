@@ -49,6 +49,9 @@ assert c1 == 200 and a["token"] == TOK[a["account"]]
 assert call("/checkout", {"holder": "vm1"})[1]["lease_id"] == a["lease_id"]
 c2, b = call("/checkout", {"holder": "vm2"}, who="theirs")
 assert c2 == 200 and b["account"] != a["account"]
+# Two owners can give their VMs the same name: each has a login of its own, and no owner gets the one that another holds.
+assert call("/checkout", {"holder": "vm2"}, who="theirs")[1]["lease_id"] == b["lease_id"]
+assert call("/checkout", {"holder": "vm1"}, who="theirs")[0] == call("/checkout", {"holder": "vm2"})[0] == 409
 assert call("/checkout", {"holder": "vm3"})[0] == 409            # both held: no-capacity
 
 # Usage the holder reports (cumulative) lands on its account once, not twice.
@@ -85,7 +88,7 @@ _, hb = call("/heartbeat", {"lease_id": b["lease_id"]})                  # still
 assert hb["rotate"]["account"] == a["account"]                    # ...and still asked to move off the leak
 # Giving the leaked one back makes the reservation its own.
 call("/return", {"lease_id": b["lease_id"]})
-assert {r["account"]: r["holder"] for r in pool.report()}[a["account"]] == "vm:vm2"
+assert {r["account"]: r["holder"] for r in pool.report()}[a["account"]] == "vm:someone-else:vm2"
 # The leaked account is never lent, even with everything else free.
 with pool.state() as st:
     st["leases"].clear()

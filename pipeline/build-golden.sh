@@ -47,6 +47,8 @@ $DOCKER exec "$NODE" test -f "$READY_MARKER" \
 
 # A ready file in the image would call each container ready before it has booted.
 $DOCKER exec "$NODE" rm -f "$READY_MARKER" /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
+# The queue secret and the tkmx key stand in these files. Each container writes them again from its own settings when it boots.
+$DOCKER exec "$NODE" rm -f /home/tester/.config/mypeople/queue.env /home/tester/.config/tkmx/.env /home/tester/tkmx-client/.env
 echo "[golden] snapshotting $NODE -> $TAG ..."
 # Bake a fast-boot entrypoint that re-establishes per-node identity then re-runs
 # the seed's Verify hard-gate to (re)write SUBSTRATE_READY. (Entrypoint lives in
@@ -56,10 +58,6 @@ $DOCKER commit \
   "$NODE" "$TAG"
 
 echo "[golden] secret scan of the committed image (must find nothing) ..."
-if $DOCKER run --rm --entrypoint sh "$TAG" -c \
-   'grep -rIlE "sk-ant-[A-Za-z0-9]|tskey-(auth|api)-[A-Za-z0-9]" /home/tester/.config /home/tester/workspace 2>/dev/null' \
-   | grep -q .; then
-  echo "BLOCKED_REASON=secret_baked_into_image — aborting"; exit 1
-fi
+"$HERE/scan-image.py" "$TAG"
 echo "[golden] DONE: $TAG (snapshot of a SUBSTRATE_READY node; no baked secrets)"
 echo "GOLDEN_IMAGE=$TAG"

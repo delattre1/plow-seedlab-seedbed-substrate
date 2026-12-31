@@ -35,6 +35,8 @@ DOCKERHUB_ENV="${DOCKERHUB_ENV:-$HOME/.config/seedbed/dockerhub.env}"
 LOCAL_IMAGE="${1:-${GOLDEN_IMAGE:-seedbed-golden:latest}}"
 REMOTE_TAG="${2:-${DOCKERHUB_REPO}:latest}"
 
+"$HERE/scan-image.py" "$LOCAL_IMAGE"
+
 echo "[push] docker login as $DOCKERHUB_USER ..."
 printf '%s' "$DOCKERHUB_TOKEN" | $DOCKER login -u "$DOCKERHUB_USER" --password-stdin
 
