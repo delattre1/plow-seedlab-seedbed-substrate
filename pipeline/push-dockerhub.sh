@@ -35,6 +35,7 @@ DOCKERHUB_ENV="${DOCKERHUB_ENV:-$HOME/.config/seedbed/dockerhub.env}"
 LOCAL_IMAGE="${1:-${GOLDEN_IMAGE:-seedbed-golden:latest}}"
 REMOTE_TAG="${2:-${DOCKERHUB_REPO}:latest}"
 
+LOCAL_IMAGE="$($DOCKER image inspect --format '{{.Id}}' "$LOCAL_IMAGE")"   # a tag can move between the scan and the push
 "$HERE/scan-image.py" "$LOCAL_IMAGE"
 
 echo "[push] docker login as $DOCKERHUB_USER ..."

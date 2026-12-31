@@ -45,19 +45,11 @@ echo "[golden] confirming SUBSTRATE_READY marker on $NODE ..."
 $DOCKER exec "$NODE" test -f "$READY_MARKER" \
   || { echo "BLOCKED_REASON=node_not_substrate_ready (no $READY_MARKER) — refusing to snapshot a half-baked substrate"; exit 1; }
 
-# A ready file in the image would call each container ready before it has booted.
-$DOCKER exec "$NODE" rm -f "$READY_MARKER" /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
-# The queue secret and the tkmx key stand in these files. Each container writes them again from its own settings when it boots.
-$DOCKER exec "$NODE" rm -f /home/tester/.config/mypeople/queue.env /home/tester/.config/tkmx/.env /home/tester/tkmx-client/.env
+$DOCKER exec "$NODE" rm -f "$READY_MARKER"
 echo "[golden] snapshotting $NODE -> $TAG ..."
-# Bake a fast-boot entrypoint that re-establishes per-node identity then re-runs
+# The fast-boot entrypoint re-establishes per-node identity then re-runs
 # the seed's Verify hard-gate to (re)write SUBSTRATE_READY. (Entrypoint lives in
 # pipeline/golden-entrypoint.sh and is installed by the hydration driver / here.)
-$DOCKER commit \
-  --change 'ENTRYPOINT ["/usr/local/bin/seedbed-golden-boot"]' \
-  "$NODE" "$TAG"
-
-echo "[golden] secret scan of the committed image (must find nothing) ..."
-"$HERE/scan-image.py" "$TAG"
+"$HERE/commit-golden.sh" "$NODE" "$TAG"
 echo "[golden] DONE: $TAG (snapshot of a SUBSTRATE_READY node; no baked secrets)"
 echo "GOLDEN_IMAGE=$TAG"

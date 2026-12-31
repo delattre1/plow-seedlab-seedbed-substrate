@@ -119,13 +119,8 @@ $DOCKER exec -u root "$B" bash -lc 'install -o tester -g tester -m 644 /tmp/laun
 echo -n "[bake] 6. chromium launch self-check: "
 $DOCKER exec -u tester "$B" node /home/tester/.pw-selftest/launch.js
 
-# A ready file in the image would call each container ready before it has booted.
-$DOCKER exec "$B" rm -f /home/tester/SUBSTRATE_READY.json /home/tester/SUBSTRATE_BOOTED.json
-# The queue secret and the tkmx key stand in these files. Each container writes them again from its own settings when it boots.
-$DOCKER exec "$B" rm -f /home/tester/.config/mypeople/queue.env /home/tester/.config/tkmx/.env /home/tester/tkmx-client/.env
 echo "[bake] commit -> $OUT"
-$DOCKER commit --change 'ENTRYPOINT ["/usr/local/bin/seedbed-golden-boot"]' "$B" "$OUT" >/dev/null
-"$HERE/scan-image.py" "$OUT"
+"$HERE/commit-golden.sh" "$B" "$OUT"
 
 echo "[bake] verify"
 $DOCKER run --rm --entrypoint sh "$OUT" -c '

@@ -2,7 +2,7 @@
 """scan-image.py IMAGE: refuse an image that carries one of our keys, before it leaves this host.
 
 It looks for the keys themselves, as the files of this host have them (config.env.example names these files), and for
-Claude and Tailscale logins by their form. It reads every layer and the settings of the image: a file that a later layer
+Claude and Tailscale logins and a node's identity in our network by their form. It reads every layer and the settings of the image: a file that a later layer
 deletes is still in it. It prints where a key lies, never the key. No answer is a no."""
 import io
 import os
@@ -13,19 +13,20 @@ import sys
 import tarfile
 from pathlib import Path
 
-KEYS = {"QUEUE_SECRET": ".config/mypeople/queue.env", "TAILSCALE_API_KEY": "workspace/seedlab/.env",
-        "TKMX_API_KEY": "workspace/seedlab/.env"}
-LOGINS = {"a Claude login": rb"sk-ant-[a-z]+\d\d-[\w-]{20}", "a Tailscale key": rb"tskey-(?:auth|api)-\w{8}"}
+KEYS = "QUEUE_SECRET", "TAILSCALE_API_KEY", "TKMX_API_KEY"
+FILES = os.environ.get("SUBSTRATE_ENV") or "~/.config/seedbed/substrate.env", "~/.config/mypeople/queue.env", "~/workspace/seedlab/.env"
+FORMS = {"a Claude login": rb"sk-ant-[a-z]+\d\d-[\w-]{20}", "a Tailscale key": rb"tskey-(?:auth|api)-\w{8}",
+         "a Tailscale identity": rb'"_machinekey"\s*:'}
 
 
 def wanted():
-    look = {name: re.compile(form) for name, form in LOGINS.items()}
-    for name, file in KEYS.items():
-        path = Path.home() / file
-        value = re.search(rf"^{name}=[\"']?([^\"'\s]{{8,}})", path.read_text() if path.exists() else "", re.M)
-        if not value:
-            sys.exit(f"BLOCKED_REASON=key_to_look_for_not_found ({name} in ~/{file})")
-        look[name] = re.compile(re.escape(value[1]).encode())
+    look = {name: re.compile(form) for name, form in FORMS.items()}
+    text = "\n".join(path.read_text() for path in map(Path, map(os.path.expanduser, FILES)) if path.exists())
+    for name in KEYS:
+        values = set(re.findall(rf"^(?:export )?(?:CENTRAL_)?{name}=[\"']?([^\"'\s]{{8,}})", text, re.M))
+        if not values:
+            sys.exit(f"BLOCKED_REASON=key_to_look_for_not_found ({name} in {', '.join(FILES)})")
+        look[name] = re.compile(b"|".join(re.escape(value).encode() for value in values))
     return look
 
 

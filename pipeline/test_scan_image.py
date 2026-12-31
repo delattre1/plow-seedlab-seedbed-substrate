@@ -14,7 +14,7 @@ tmp = Path(tempfile.mkdtemp())
 (tmp / "workspace/seedlab").mkdir(parents=True)
 (tmp / ".config/mypeople/queue.env").write_text("QUEUE_URL=http://x\nQUEUE_SECRET=%s\n" % KEY["QUEUE_SECRET"])
 (tmp / "workspace/seedlab/.env").write_text("TAILSCALE_API_KEY=%s\nTKMX_API_KEY='%s'\n" % (KEY["TAILSCALE_API_KEY"], KEY["TKMX_API_KEY"]))
-(tmp / "docker").write_text("#!/bin/sh\n[ $1 = save ] && cat %s/$2 2>/dev/null\n" % tmp)
+(tmp / "docker").write_text("#!/bin/sh\necho $1 >> %s/calls\ncase $1 in commit) echo img;; save) cat %s/$2;; esac\n" % (tmp, tmp))
 (tmp / "docker").chmod(0o755)
 
 
@@ -28,10 +28,10 @@ def tar(files, mode="w"):
     return out.getvalue()
 
 
-def scan(layers, env=(), image="img"):
+def scan(layers, env=(), program=("scan-image.py", "img")):
     settings = json.dumps({"config": {"Env": list(env)}}).encode()
-    (tmp / image).write_bytes(tar({"blobs/config": settings, **{"blobs/layer%d" % n: body for n, body in enumerate(layers)}}))
-    got = subprocess.run([sys.executable, str(Path(__file__).with_name("scan-image.py")), image], capture_output=True, text=True,
+    (tmp / "img").write_bytes(tar({"blobs/config": settings, **{"blobs/layer%d" % n: body for n, body in enumerate(layers)}}))
+    got = subprocess.run([str(Path(__file__).with_name(program[0])), *program[1:]], capture_output=True, text=True,
                          env={"PATH": os.environ["PATH"], "HOME": str(tmp), "DOCKER": str(tmp / "docker")})
     assert not any(value in got.stdout + got.stderr for value in KEY.values()), "it never prints a key"
     return got.returncode, got.stderr
@@ -47,6 +47,18 @@ assert "TKMX_API_KEY in /home/tester/tkmx-client/.env" in scan([tar({"home/teste
 assert "TAILSCALE_API_KEY in the settings" in scan([tar(clean)], env=["TS=" + KEY["TAILSCALE_API_KEY"]])[1]
 assert "a Claude login in /home/tester/.claude/x" in scan([tar({"home/tester/.claude/x": b"sk-ant-oat01-" + b"a" * 40})])[1]
 assert "image_not_read" in scan([])[1]           # no answer is a no
-(tmp / "workspace/seedlab/.env").write_text("")
+assert "a Tailscale identity in /x" in scan([tar({"x": b'{"_machinekey": "made-up"}'})])[1]
+# The tag moves to a new image only when the scan finds nothing in it.
+for body, calls in ((clean, "exec commit save tag"), (queue, "exec commit save")):
+    (tmp / "calls").unlink()
+    code = scan([tar(body)], program=("commit-golden.sh", "node", "seedbed-golden:latest"))[0]
+    assert (code == 0, (tmp / "calls").read_text().split()) == (body is clean, calls.split())
+# substrate.env alone is enough, with its own name for the queue secret.
+(tmp / ".config/mypeople/queue.env").unlink()
+(tmp / "workspace/seedlab/.env").unlink()
+(tmp / ".config/seedbed").mkdir()
+(tmp / ".config/seedbed/substrate.env").write_text("export CENTRAL_QUEUE_SECRET='%s'\nTAILSCALE_API_KEY=%s\nTKMX_API_KEY=%s\n" % tuple(KEY.values()))
+assert "QUEUE_SECRET in /home" in scan([tar(queue)])[1]
+(tmp / ".config/seedbed/substrate.env").write_text("")
 assert "key_to_look_for_not_found" in scan([tar(clean)])[1]
 print("scan-image: ok")

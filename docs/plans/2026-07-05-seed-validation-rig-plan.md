@@ -26,7 +26,7 @@
 |---|------|--------|------------|
 | 0.1 | Auth ONE bank volume (`claude-auth-bank-01`): locate browserauth controller; fallback manual device login into a fresh volume | **CEO approves 1 login** (Safari + 1Password, daniel@plow.co) | container mounting the volume runs `claude` authed, no prompt |
 | 0.2 | Hydrate ONE substrate node from `SEED/seedbed.seed.md` in a plain Debian-12 container (paste-into-claude), leased volume at `~/.claude`, secrets from `substrate.env` | no | node reaches `SUBSTRATE_READY` (7-gate Verify) |
-| 0.3 | Snapshot it: `docker commit` → new `seedbed-golden:0.1-local`; run `pipeline/bake-golden.sh` → `seedbed-golden:latest` | no | bake completes; baked node boots to READY marker |
+| 0.3 | Snapshot it: `pipeline/commit-golden.sh <node> seedbed-golden:0.1-local` (it takes the node's keys out and scans the image); run `pipeline/bake-golden.sh` → `seedbed-golden:latest` | no | bake completes; baked node boots to READY marker |
 | 0.4 | Re-auth remaining 9 bank volumes | **CEO approves 9 logins** | 10/10 AUTH_OK probe |
 | 0.5 | Pillar-2 gate: `bin/spin.sh 5` | no | 5 nodes SUBSTRATE_READY in ≤ 15 s, 5 distinct leases |
 | 0.6 | Hydrate the management-plane mypeople (current seed) on the server; restore CEO board from Desktop backup if wanted | no | board + HUD reachable; Boss alive; CEO can open a card |
