@@ -30,7 +30,7 @@ GOLDEN_IMAGE="${GOLDEN_IMAGE:-seedbed-golden:latest}"
 # lease.sh subprocess inherits it — else it falls back to the generic placeholder bank.
 export BANK_FILE SEEDBED_LEASE_DIR GOLDEN_IMAGE DOCKER
 CLAUDE_MOUNT="${CLAUDE_MOUNT:-/home/tester/.claude}"
-READY_MARKER="${READY_MARKER:-/home/tester/SUBSTRATE_BOOTED.json}"
+READY_MARKER=/home/tester/SUBSTRATE_BOOTED.json
 N="${1:?usage: provision.sh <N> [name-prefix]}"
 PFX="${2:-sub}"
 

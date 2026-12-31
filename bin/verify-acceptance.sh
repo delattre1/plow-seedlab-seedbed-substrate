@@ -26,19 +26,18 @@ ok(){ echo "PASS: $*"; PASS=$((PASS+1)); }
 no(){ echo "FAIL: $*"; FAIL=$((FAIL+1)); }
 
 echo "=== ACCEPTANCE @ $(date -u +%FT%TZ) | image=$GOLDEN_IMAGE bank=$BANK_SIZE ==="
-"$LEASE" init
 hr
 
 # ---- Gate 1: spin 5, all SUBSTRATE_READY within 15s -------------------------
 echo "## Gate 1 — spin 5 -> 5 SUBSTRATE_READY within 15s"
 T0=$SECONDS
-"$ROOT/bin/spin.sh" 5 "$PFX"
+"$ROOT/bin/spin.sh" 5 "$PFX"; SPIN=$?
 G1ELAPSED=$(( SECONDS - T0 ))
 ready5=$($DOCKER ps --format '{{.Names}}' | grep -cE "^${PFX}-[1-5]$")
 readymark=0
 for i in 1 2 3 4 5; do $DOCKER exec "${PFX}-$i" test -f /home/tester/SUBSTRATE_BOOTED.json 2>/dev/null && readymark=$((readymark+1)); done
-echo "gate1: containers up=$ready5 with-marker=$readymark elapsed=${G1ELAPSED}s"
-{ [ "$readymark" -eq 5 ] && [ "$G1ELAPSED" -le 15 ]; } && ok "5 SUBSTRATE_READY in ${G1ELAPSED}s (<=15s)" || no "gate1 (ready=$readymark/5, ${G1ELAPSED}s)"
+echo "gate1: containers up=$ready5 with-marker=$readymark elapsed=${G1ELAPSED}s spin-exit=$SPIN"
+{ [ "$SPIN" -eq 0 ] && [ "$readymark" -eq 5 ] && [ "$G1ELAPSED" -le 15 ]; } && ok "5 SUBSTRATE_READY in ${G1ELAPSED}s (<=15s)" || no "gate1 (ready=$readymark/5, ${G1ELAPSED}s)"
 hr
 
 # ---- Gate 1b: every spun node launches headless Chromium with ZERO in-container installs ----

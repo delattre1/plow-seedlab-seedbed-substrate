@@ -70,6 +70,9 @@ $DOCKER exec -u tester "$B" python3 /tmp/queue-client-v2-shim.py /home/tester/my
 $DOCKER cp "$ROOT/pipeline/queue-client-v2-check.py" "$B":/tmp/queue-client-v2-check.py
 $DOCKER exec -u tester "$B" python3 /tmp/queue-client-v2-check.py /home/tester/mypeople/bin/queue-client.py
 
+# Its heartbeat says substrate_ready by the seed's ready file, which this image does not hold: here the boot file says it.
+$DOCKER exec -u tester "$B" sed -i 's/SUBSTRATE_READY\.json/SUBSTRATE_BOOTED.json/' /home/tester/mypeople/bin/queue-client.py
+
 echo "[bake] 6. Chromium OS deps + pre-warmed Playwright browser (card fb8ffbb6d8b4a0ed)"
 # ROOT-CAUSE FOLD (hydration run 1ab7bbd104f7b1e1): Playwright fetches the Chromium
 # BINARY, but the Debian 12 base lacks the OS shared libraries Chromium links against
@@ -128,7 +131,6 @@ $DOCKER run --rm --entrypoint sh "$OUT" -c '
   echo -n "tkmx-client="; ls -d /home/tester/tkmx-client >/dev/null 2>&1 && echo yes || echo NO
   echo -n "claude-wrapper-fwd="; tail -1 /usr/local/bin/claude-wrapper | grep -q "\"\$@\"" && echo ok || echo BAD
   echo -n "entrypoint-placeholder="; grep -o "new-session -d -s mc-main -n console" /usr/local/bin/seedbed-golden-boot || echo BAD
-  echo -n "queue-client-v2(must be ok)="; grep -q "v2-compat-shim" /home/tester/mypeople/bin/queue-client.py && grep -q "isinstance(tasks, dict)" /home/tester/mypeople/bin/queue-client.py && echo ok || echo BAD
   echo -n "chromium-launch(must be ok)="; node /home/tester/.pw-selftest/launch.js 2>&1 | grep -q "^CHROMIUM_OK" && echo ok || echo BAD
 '
 echo "[bake] DONE: $OUT"

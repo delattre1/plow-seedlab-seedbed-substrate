@@ -28,9 +28,9 @@ class Queue(BaseHTTPRequestHandler):
         self.reply([tasks.pop()] if self.path.startswith("/task/poll") and tasks else [])
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path.startswith("/task/result"):
-            answers.append(body)
+            answers.append(json.loads(body))
             answered.set()
         self.reply({"ok": True})
 
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as home:
     answered.wait(30)
     client.kill()
     said = client.communicate()[0].decode(errors="replace")
-if any(VERB in a for a in answers):
+if any(a.get("task_id") == "t1" and VERB in str(a.get("result")) for a in answers):
     print("queue-client-v2-check: it handles a V2 task list")
     sys.exit(0)
 print("BLOCKED_REASON=queue_client_not_v2 (answers: %s)\n%s" % (answers, said[-1500:]), file=sys.stderr)

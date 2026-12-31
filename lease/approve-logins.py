@@ -101,16 +101,6 @@ def dry_run():
     print("dry run passed: token captured and redacted")
 
 
-def works(token):
-    root = Path(os.getenv("INSTALL_DIR", Path.home() / ".local/share/mypeople"))
-    sys.path.insert(0, str(root / "bin"))
-    import authcheck
-    state, _, _ = authcheck.claude_metadata(token=token.decode())
-    if state != authcheck.LIVE:
-        print("MyPeople could not confirm this login.")
-    return state == authcheck.LIVE
-
-
 def reachable():
     return subprocess.run(POOL_LIST, capture_output=True, timeout=60).returncode == 0
 
@@ -119,6 +109,8 @@ def main():
     if sys.argv[1:] == ["--dry-run"]:
         dry_run()
         return
+    sys.path.insert(0, str(Path(os.getenv("INSTALL_DIR", Path.home() / ".local/share/mypeople")) / "bin"))
+    import authcheck                          # before the first approval, so none is wasted when it is missing
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 10
     # No approval may be wasted: a login caught while the pool is unreachable has nowhere to go.
     while not reachable():
@@ -135,8 +127,8 @@ def main():
             print("\nNo login came back from that one (cancelled?). Skipping it.")
             continue
         print("\nChecking it works...", end=" ", flush=True)
-        if not works(tok):
-            print("it did NOT work, so it was not added. Skipping it.")
+        if authcheck.claude_metadata(token=tok.decode())[0] != authcheck.LIVE:
+            print("MyPeople couldn't verify this login, so it wasn't added.")
             continue
         print("works.")
         while True:

@@ -372,7 +372,7 @@ if "TTYD_PUBLIC_URL" not in s:
       "HOSTNAME = os.environ.get(\"HOST_ID\", \"\") or socket.gethostname()\nTTYD_PUBLIC_URL = os.environ.get(\"TTYD_PUBLIC_URL\", \"\")")
     s=s.replace(
       "post_json(\"/heartbeat\", {\"hostname\": HOSTNAME})",
-      "post_json(\"/heartbeat\", {\"hostname\": HOSTNAME, \"attach_base\": TTYD_PUBLIC_URL, \"substrate_ready\": os.path.exists(os.path.expanduser(\"~/SUBSTRATE_READY.json\"))})")
+      "post_json(\"/heartbeat\", {\"hostname\": HOSTNAME, \"attach_base\": TTYD_PUBLIC_URL, \"substrate_ready\": any(os.path.exists(os.path.expanduser(\"~/SUBSTRATE_\" + f)) for f in (\"READY.json\", \"BOOTED.json\"))})")
     open(f,"w").write(s); print("patched queue-client attach_base + substrate_ready")
 PY
 # (b1) V2 QUEUE COMPAT SHIM (fleet fix — card ca09a42c386febed). The central
