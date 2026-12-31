@@ -171,10 +171,9 @@ else
   # The fresh token then lands in THIS node's OWN volume. NEVER copy a token from another node/volume
   # (same token in 2 active places rotates refresh tokens and invalidates the other holder,
   # incl. the CEO's MAIN session -> whole system DOWN). [Rule 13]
-  echo "OWNER ACTION (ONE-TIME for node ${NODE_NAME}): open this URL, sign in and approve. If Claude shows a code, send it back here:"
+  echo "OWNER ACTION (ONE-TIME for node ${NODE_NAME}): open this URL, sign in and approve:"
   echo "  $LOGIN_URL"
-  # With a code from the owner, inject it via tmux:
-  #   docker exec "${NODE_NAME}-auth" bash -lc 'tmux send-keys -t login -l -- "<CODE>"; sleep 0.2; tmux send-keys -t login Enter'
+  echo "If Claude shows a code, paste it into the login window yourself: docker exec -it ${NODE_NAME}-auth tmux attach -t login"
   # Wait until auth lands in this node's volume. POLL THE VOLUME, NOT the ephemeral helper
   # container (folded 2026-06-18): the `${NODE_NAME}-auth` helper can vanish (its `sleep` expires,
   # or it's removed) the moment auth lands — if you poll `docker exec ${NODE_NAME}-auth …` it then
