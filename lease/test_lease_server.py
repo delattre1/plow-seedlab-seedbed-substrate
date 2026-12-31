@@ -152,6 +152,7 @@ with socketserver.ThreadingUnixStreamServer(ls.WORDS, Mac) as mac:
     assert [call("/words", {"about": "login"}, who="")[0] for _ in range(31)] == [200] * 30 + [429]
     assert call("/words", {"about": "login"}) == (200, {"text": "Hi."})      # the limit is for strangers only
     ls.STRANGERS[0] -= 3600
+    assert [call("/words", {"about": "x"}, who="")[0] for _ in range(3)] == [503] * 3   # taken, but nobody wrote
     assert [call("/words", {"about": "login"}, who="")[0] for _ in range(2)] == [200, 429]
     mac.shutdown()
 assert call("/words", {"about": "login"})[0] == 503      # the socket stays behind when the Mac goes off

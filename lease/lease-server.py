@@ -152,6 +152,8 @@ class H(BaseHTTPRequestHandler):
             if text is None:
                 log("words: strangers used up this hour")
                 return self._send(429, {"error": "too many calls, ask again later"})
+            if owner is None and not text and STRANGERS:
+                STRANGERS.pop()      # no agent wrote, so the call does not count
             log("words: " + ("written" if text else "no agent answered"))
             return self._send(200, {"text": text}) if text else self._send(503, {"error": "no agent answered"})
         if p == "/checkout":
