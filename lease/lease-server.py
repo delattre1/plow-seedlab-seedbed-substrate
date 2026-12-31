@@ -136,9 +136,8 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             return self.wfile.write(data)
         if p == "/words":
-            about = str(body.get("about") or "")[:40]
-            text = words(about)
-            log("words %s: %s" % (about, "written" if text else "no agent answered"))
+            text = words(str(body.get("about") or "")[:40])
+            log("words: " + ("written" if text else "no agent answered"))
             return self._send(200, {"text": text}) if text else self._send(503, {"error": "no agent answered"})
         if p == "/checkout":
             holder = str(body.get("holder") or "")[:120]
